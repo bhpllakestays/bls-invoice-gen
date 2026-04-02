@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BLS Official Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
+    <style>
+        /* ════════════════════════════════════════
+           CONTROL PANEL  (screen only)
+        ════════════════════════════════════════ */
+        body { font-family: 'Times New Roman', Times, serif; background: #f0f2f5; margin: 0; padding: 16px; }
+        .no-print { font-family: 'Segoe UI', Tahoma, sans-serif; }
+
+        .flatpickr-input {
+            width: 100%; padding: 8px; border: 1px solid #d1d5db;
+            border-radius: 6px; font-size: 11px; background: white; cursor: pointer;
+            box-sizing: border-box;
+        }
+        .flatpickr-input:focus { outline: none; border-color: #2563eb; }
+        .flatpickr-calendar { box-shadow: 0 10px 30px rgba(0,0,0,.15) !important; border-radius: 10px !important; }
+        .flatpickr-day.selected, .flatpickr-day.startRange, .flatpickr-day.endRange
+            { background: #2563eb !important; border-color: #2563eb !important; }
+        .flatpickr-day.inRange
+            { background: #dbeafe !important; box-shadow: -5px 0 0 #dbeafe, 5px 0 0 #dbeafe !important; }
+
+        .nights-pill {
+            display: flex; align-items: center; justify-content: center; gap: 6px;
+            background: linear-gradient(135deg,#1e40af,#2563eb);
+            color: white; border-radius: 8px; padding: 8px 12px;
+            font-weight: 700; font-size: 12px;
+        }
+        #nightBadge.pop { animation: pop .35s ease; }
+        @keyframes pop { 0%{transform:scale(1)} 50%{transform:scale(1.15)} 100%{transform:scale(1)} }
+
+        .room-card {
+            background: white; border: 1px solid #bfdbfe; border-radius: 8px;
+            padding: 8px 10px; display: flex; justify-content: space-between;
+            align-items: center; font-size: 11px; margin-top: 5px;
+            animation: slideIn .2s ease;
+        }
+        @keyframes slideIn { from{opacity:0;transform:translateY(-5px)} to{opacity:1;transform:translateY(0)} }
+        .remove-btn {
+            color: #ef4444; cursor: pointer; font-size: 15px; font-weight: bold;
+            padding: 1px 6px; border-radius: 4px; line-height: 1;
+        }
+        .remove-btn:hover { background: #fee2e2; }
+
+        /* ════════════════════════════════════════
+           INVOICE  — all plain CSS, zero Tailwind
+           so html2canvas captures it perfectly
+        ════════════════════════════════════════ */
+        #pdf-area {
+            width: 794px;          /* ≈ A4 at 96 dpi */
+            min-height: 1122px;    /* ≈ A4 height    */
+            padding: 40px;
+            background: #ffffff;
+            color: #000000;
+            position: relative;
+            box-sizing: border-box;
+            font-family: 'Times New Roman', Times, serif;
+            font-size: 13px;
+            line-height: 1.4;
+        }
+
+        /* Header */
+        #inv-header { text-align: center; border-bottom: 2px solid black; padding-bottom: 8px; }
+        #inv-header h1 { font-size: 28px; font-weight: 900; text-transform: uppercase; letter-spacing: 4px; margin: 0 0 4px; }
+        #inv-header p  { font-size: 12px; margin: 2px 0; }
+        #inv-title {
+            font-size: 16px; font-weight: 700; border-top: 1px solid black; border-bottom: 1px solid black;
+            margin: 8px 0; padding: 5px 0; background: #f9fafb;
+            text-align: center; text-transform: uppercase; letter-spacing: 1px;
+        }
+
+        /* Two-column meta row */
+        #inv-meta { display: flex; justify-content: space-between; margin: 16px 0; font-size: 13px; }
+        #inv-meta-left  { flex: 1; }
+        #inv-meta-right { text-align: right; }
+        #inv-meta-right p, #inv-meta-left p { margin: 2px 0; }
+        .payee-label { font-weight: 700; font-style: italic; text-decoration: underline; font-size: 11px; margin-bottom: 4px; }
+        .payee-name  { font-weight: 900; font-size: 18px; text-transform: uppercase; line-height: 1.1; }
+        .payee-comp  { text-transform: uppercase; font-size: 12px; }
+        .payee-gstin { font-weight: 700; color: #1d4ed8; text-transform: uppercase; }
+        .payee-source{ font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; margin-top: 8px; }
+        .meta-label  { font-weight: 700; }
+        .inv-no      { font-weight: 700; color: #dc2626; letter-spacing: 1px; }
+
+        /* Table */
+        #inv-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 0; }
+        #inv-table th, #inv-table td {
+            border: 1px solid black; padding: 5px 8px; vertical-align: top;
+        }
+        #inv-table thead { background: #f3f4f6; }
+        #inv-table thead td { font-weight: 700; text-transform: uppercase; text-align: center; }
+        .col-sno  { width: 40px; text-align: center; }
+        .col-nights { width: 60px; text-align: center; }
+        .col-rate { width: 100px; text-align: right; }
+        .col-amt  { width: 100px; text-align: right; }
+        .room-name { font-weight: 700; text-transform: uppercase; }
+        .tfoot-row td { font-weight: 700; }
+        .tfoot-grand { background: #f9fafb; font-size: 14px; }
+        .tfoot-grand td { font-weight: 900; }
+        .text-right { text-align: right; }
+        .text-center { text-align: center; }
+
+        /* Words row */
+        #inv-words-label { font-weight: 700; font-style: italic; text-decoration: underline; margin: 14px 0 3px; }
+        #dispWords {
+            font-weight: 700; font-style: italic; text-transform: uppercase;
+            border-bottom: 1px solid black; padding-bottom: 4px; margin-bottom: 20px;
+            white-space: nowrap; overflow: hidden; font-size: 13px;
+        }
+
+        /* Footer two-col */
+        #inv-footer { display: flex; justify-content: space-between; align-items: flex-end; }
+        #inv-footer-left  { font-size: 12px; line-height: 1.7; }
+        #inv-footer-right { text-align: right; }
+        .sign-company { font-style: italic; font-size: 13px; margin-bottom: 0; }
+        .sign-space   { height: 80px; }
+        .sign-line    {
+            font-weight: 700; text-transform: uppercase; border-top: 1px solid black;
+            padding-top: 4px; letter-spacing: 0.5px; font-size: 12px;
+        }
+        .bank-title   { font-weight: 700; text-decoration: underline; }
+
+        /* Declaration */
+        #inv-declaration {
+            position: absolute; bottom: 24px; left: 40px; right: 40px;
+            font-size: 9px; font-style: italic; color: #9ca3af; text-align: center;
+            border-top: 1px solid #e5e7eb; padding-top: 6px;
+        }
+
+        @media print {
+            .no-print { display: none !important; }
+            #pdf-area  { margin: 0; }
+        }
+    </style>
+</head>
+<body>
+<div style="display:flex; flex-direction:column; gap:16px; justify-content:center;" 
+     class="lg:flex-row">
+
+    <!-- ══ CONTROL PANEL ══ -->
+    <div class="no-print lg:w-72 bg-white p-4 rounded-lg shadow-md h-fit sticky top-4 border-t-4 border-blue-600" style="width:288px; flex-shrink:0;">
+        <h2 class="font-bold text-blue-800 border-b pb-2 mb-3 text-sm">BLS Control Panel</h2>
+        <div class="space-y-2 text-[11px]">
+
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="font-bold text-gray-700 block mb-1">Invoice Number</label>
+                    <input type="text" id="invNoInput" oninput="updatePreview()"
+                        class="w-full p-2 border rounded font-bold text-red-600">
+                </div>
+                <div>
+                    <label class="font-bold text-gray-700 block mb-1">Invoice Date <span class="text-red-500">*</span></label>
+                    <input type="text" id="invDateInput" placeholder="Select date" class="flatpickr-input" readonly>
+                </div>
+            </div>
+
+            <div>
+                <label class="font-bold text-gray-700 block mb-1">Booking Source <span class="text-red-500">*</span></label>
+                <select id="bookingSource" onchange="updatePreview()" class="w-full p-2 border rounded bg-gray-50">
+                    <option value="">-- Select Source --</option>
+                    <option>Direct Booking</option>
+                    <option>Make My Trip/ Goibibo</option>
+                    <option>Booking.com</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="font-bold text-gray-700 block mb-1">Guest Name <span class="text-red-500">*</span></label>
+                <input type="text" id="guestName" oninput="updatePreview()" placeholder="Full Name"
+                    class="w-full p-2 border rounded font-bold uppercase">
+            </div>
+            <div>
+                <label class="font-bold text-gray-700 block mb-1">Company Name</label>
+                <input type="text" id="compName" oninput="updatePreview()" placeholder="Optional"
+                    class="w-full p-2 border rounded uppercase">
+            </div>
+            <div>
+                <label class="font-bold text-gray-700 block mb-1">Guest GSTIN</label>
+                <input type="text" id="guestGSTIN" oninput="updatePreview()" placeholder="Optional"
+                    class="w-full p-2 border rounded uppercase">
+            </div>
+
+            <div class="bg-blue-50 p-2 rounded border border-blue-100">
+                <p class="font-bold text-blue-800 mb-2 text-[10px] uppercase tracking-wide">📅 Stay Dates</p>
+                <div class="grid grid-cols-2 gap-2 mb-2">
+                    <div>
+                        <label class="font-bold text-gray-600 block mb-1 text-[10px]">Check-In <span class="text-red-500">*</span></label>
+                        <input type="text" id="cin" placeholder="Select" class="flatpickr-input" readonly>
+                    </div>
+                    <div>
+                        <label class="font-bold text-gray-600 block mb-1 text-[10px]">Check-Out <span class="text-red-500">*</span></label>
+                        <input type="text" id="cout" placeholder="Select" class="flatpickr-input" readonly>
+                    </div>
+                </div>
+                <div id="nightBadge" class="nights-pill">
+                    <span>🌙</span>
+                    <span id="nightsText">Select dates to calculate nights</span>
+                </div>
+            </div>
+
+            <div class="bg-gray-50 p-2 rounded border border-gray-200">
+                <p class="font-bold text-gray-700 mb-2 text-[10px] uppercase tracking-wide">🛏 Add Room <span class="text-red-500">*</span></p>
+                <select id="roomSelect" class="w-full p-2 border rounded mb-2">
+                    <option>Mor With Lake View</option>
+                    <option>Bagulla Suite with Lake View</option>
+                    <option>Hans Courtyard View</option>
+                    <option>Koyal Courtyard View</option>
+                    <option>Neelkanth</option>
+                </select>
+                <input type="number" id="totalAmt" placeholder="Total Price (Incl. 5% GST)"
+                    class="w-full p-2 border rounded mb-2 font-bold">
+                <button onclick="addRoom()"
+                    class="w-full bg-blue-600 text-white p-2 rounded font-bold uppercase hover:bg-blue-700 text-[11px]">
+                    + Add Room
+                </button>
+            </div>
+
+            <div id="roomList"></div>
+
+            <button onclick="downloadPDF()"
+                class="w-full py-3 bg-black text-white font-bold rounded shadow uppercase tracking-wider hover:opacity-90 text-[11px]">
+                💾 Save &amp; Download PDF
+            </button>
+            <button onclick="resetSequence()"
+                class="w-full text-red-500 text-center text-[10px] underline mt-2">
+                Force Reset to 001
+            </button>
+        </div>
+    </div>
+
+    <!-- ══ INVOICE PREVIEW ══ -->
+    <div id="pdf-area">
+
+        <div id="inv-header">
+            <h1>Bhopal Lake Stays</h1>
+            <p>B-287 Shahpura, Bhopal, Madhya Pradesh-462016</p>
+            <p>Contact No.- +91-8871710828 | GSTIN: 23ABVPR5837N1ZP</p>
+        </div>
+        <div id="inv-title">TAX INVOICE</div>
+
+        <div id="inv-meta">
+            <div id="inv-meta-left">
+                <p class="payee-label">Payee Details:</p>
+                <p id="dispGuest" class="payee-name">---</p>
+                <p id="dispComp"  class="payee-comp"></p>
+                <p id="dispGSTIN" class="payee-gstin"></p>
+                <p class="payee-source">Booking Source: <span id="dispSource">---</span></p>
+            </div>
+            <div id="inv-meta-right">
+                <p><span class="meta-label">Invoice No:</span> <span id="dispInvNo" class="inv-no">---</span></p>
+                <p><span class="meta-label">Dated:</span> <span id="dispInvDate">---</span></p>
+                <p><span class="meta-label">Check-in:</span> <span id="dispCin">---</span></p>
+                <p><span class="meta-label">Check-out:</span> <span id="dispCout">---</span></p>
+            </div>
+        </div>
+
+        <table id="inv-table">
+            <thead>
+                <tr>
+                    <td class="col-sno">S.No.</td>
+                    <td>Description of Room</td>
+                    <td class="col-nights">Nights</td>
+                    <td class="col-rate">Rate/Night</td>
+                    <td class="col-amt">Total</td>
+                </tr>
+            </thead>
+            <tbody id="tableRows"></tbody>
+            <tfoot>
+                <tr class="tfoot-row">
+                    <td colspan="4" class="text-right" style="text-transform:uppercase;">GST @ 5%</td>
+                    <td class="text-right" id="dispTax">0.00</td>
+                </tr>
+                <tr class="tfoot-grand">
+                    <td colspan="4" class="text-right" style="text-transform:uppercase;">Grand Total (Inclusive of Taxes)</td>
+                    <td class="text-right" id="dispGrand">0.00</td>
+                </tr>
+            </tfoot>
+        </table>
+
+        <p id="inv-words-label">Amount Chargeable (in words):</p>
+        <p id="dispWords">---</p>
+
+        <div id="inv-footer">
+            <div id="inv-footer-left">
+                <p style="font-weight:700;">Company's PAN: ABVPR5837N</p>
+                <p class="bank-title" style="margin-top:8px;">Bank Details:</p>
+                <p>HDFC Bank | A/c: 50200084908170</p>
+                <p>IFSC: HDFC0009388 | Branch: SHAHPURA</p>
+            </div>
+            <div id="inv-footer-right">
+                <p class="sign-company">For Bhopal Lake Stays</p>
+                <div class="sign-space"></div>
+                <p class="sign-line">Authorised Signatory</p>
+            </div>
+        </div>
+
+        <div id="inv-declaration">
+            <p>Declaration: We declare that this invoice shows the actual price of the goods described and all particulars are true and correct.</p>
+            <p>This is a computer generated invoice. Subject to Bhopal Jurisdiction.</p>
+        </div>
+
+    </div><!-- /pdf-area -->
+</div>
+
+<script>
+    let roomData = [];
+    let calculatedNights = 1;
+    let cinRaw = '', coutRaw = '', invDateRaw = '';
+
+    const GOOGLE_URL = "https://script.google.com/macros/s/AKfycbwrqw0Ov3Ald1uFYjDuIyenVdhdgIdOCq_k3wrTrL5zjZ1S0SNd1EbCb2xw_Aj0huUfpg/exec";
+
+    function formatDate(d) {
+        if (!d || d.trim() === '') return '---';
+        const s = d.split('-');
+        return `${s[2]}/${s[1]}/${s[0]}`;
+    }
+    function toYMD(dateObj) {
+        return `${dateObj.getFullYear()}-${String(dateObj.getMonth()+1).padStart(2,'0')}-${String(dateObj.getDate()).padStart(2,'0')}`;
+    }
+
+    function calculateNights() {
+        if (cinRaw && coutRaw) {
+            const s = cinRaw.split('-').map(Number);
+            const e = coutRaw.split('-').map(Number);
+            const diff = Math.floor((Date.UTC(e[0],e[1]-1,e[2]) - Date.UTC(s[0],s[1]-1,s[2])) / 86400000);
+            calculatedNights = diff > 0 ? diff : 1;
+            document.getElementById('nightsText').innerText = `${calculatedNights} ${calculatedNights===1?'Night':'Nights'}`;
+            const b = document.getElementById('nightBadge');
+            b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+        } else {
+            document.getElementById('nightsText').innerText = 'Select dates to calculate nights';
+            calculatedNights = 1;
+        }
+        updatePreview();
+    }
+
+    // Flatpickr
+    flatpickr("#invDateInput", {
+        dateFormat: "d M Y", defaultDate: "today", disableMobile: false,
+        onChange(d) { invDateRaw = d.length ? toYMD(d[0]) : ''; updatePreview(); }
+    });
+    const cinPicker = flatpickr("#cin", {
+        dateFormat: "d M Y", disableMobile: false,
+        onChange(d) { if(d.length){ cinRaw = toYMD(d[0]); coutPicker.set('minDate', d[0]); calculateNights(); } }
+    });
+    const coutPicker = flatpickr("#cout", {
+        dateFormat: "d M Y", disableMobile: false,
+        onChange(d) { if(d.length){ coutRaw = toYMD(d[0]); calculateNights(); } }
+    });
+
+    function setInitial() {
+        const seq = localStorage.getItem('bls_current_seq') || 1;
+        document.getElementById('invNoInput').value = `2026/${parseInt(seq).toString().padStart(3,'0')}`;
+        invDateRaw = toYMD(new Date());
+        updatePreview();
+    }
+
+    function renderRoomList() {
+        const list = document.getElementById('roomList');
+        list.innerHTML = '';
+        roomData.forEach((r,i) => {
+            list.innerHTML += `<div class="room-card">
+                <div>
+                    <div style="font-weight:700;color:#1d4ed8;">${r.name}</div>
+                    <div style="color:#6b7280;">${r.nights} night${r.nights>1?'s':''} &nbsp;|&nbsp; ₹${r.total.toFixed(0)}</div>
+                </div>
+                <span class="remove-btn" onclick="removeRoom(${i})">×</span>
+            </div>`;
+        });
+    }
+
+    function addRoom() {
+        const name  = document.getElementById('roomSelect').value;
+        const price = parseFloat(document.getElementById('totalAmt').value);
+        if (!price) return alert("Enter Total Price (inclusive of GST)");
+        const base = price / 1.05;
+        roomData.push({ name, nights: calculatedNights, rate: base/calculatedNights, base, total: price });
+        document.getElementById('totalAmt').value = '';
+        renderRoomList();
+        updatePreview();
+    }
+
+    function removeRoom(i) {
+        roomData.splice(i, 1);
+        renderRoomList();
+        updatePreview();
+    }
+
+    function updatePreview() {
+        const tbody = document.getElementById('tableRows');
+        tbody.innerHTML = '';
+        let gBase = 0, gTotal = 0;
+        roomData.forEach((r,i) => {
+            gBase += r.base; gTotal += r.total;
+            tbody.innerHTML += `<tr>
+                <td class="col-sno">${i+1}</td>
+                <td class="room-name">${r.name}</td>
+                <td class="col-nights">${r.nights}</td>
+                <td class="col-rate">${r.rate.toFixed(2)}</td>
+                <td class="col-amt">${r.base.toFixed(2)}</td>
+            </tr>`;
+        });
+
+        document.getElementById('dispTax').innerText   = (gTotal-gBase).toFixed(2);
+        document.getElementById('dispGrand').innerText = gTotal.toFixed(2);
+        document.getElementById('dispWords').innerText = gTotal > 0
+            ? 'INR ' + numberToWords(Math.round(gTotal)) + ' Only' : '---';
+
+        document.getElementById('dispInvNo').innerText  = document.getElementById('invNoInput').value || '2026/001';
+        document.getElementById('dispGuest').innerText  = (document.getElementById('guestName').value || '---').toUpperCase();
+        document.getElementById('dispComp').innerText   = (document.getElementById('compName').value  || '').toUpperCase();
+        document.getElementById('dispGSTIN').innerText  = (document.getElementById('guestGSTIN').value|| '').toUpperCase();
+        document.getElementById('dispSource').innerText = document.getElementById('bookingSource').value || '---';
+        document.getElementById('dispInvDate').innerText= formatDate(invDateRaw);
+        document.getElementById('dispCin').innerText    = formatDate(cinRaw);
+        document.getElementById('dispCout').innerText   = formatDate(coutRaw);
+    }
+
+    async function downloadPDF() {
+        const errors = [];
+        if (!invDateRaw)                                          errors.push("📅  Invoice Date");
+        if (!document.getElementById('bookingSource').value)     errors.push("📋  Booking Source");
+        if (!document.getElementById('guestName').value.trim())  errors.push("👤  Guest Name");
+        if (!cinRaw)                                              errors.push("📅  Check-In Date");
+        if (!coutRaw)                                             errors.push("📅  Check-Out Date");
+        if (roomData.length === 0)                                errors.push("🛏   Room & Amount");
+        if (errors.length) {
+            alert("⚠️ Please fill in all required fields:\n\n" + errors.join("\n"));
+            return;
+        }
+
+        const el  = document.getElementById('pdf-area');
+        const inv = document.getElementById('invNoInput').value;
+
+        const opt = {
+            margin: 0,
+            filename: `BLS_Invoice_${inv.replace('/','-')}.pdf`,
+            image:      { type: 'jpeg', quality: 1 },
+            html2canvas: {
+                scale: 2,
+                useCORS: true,
+                logging: false,
+                width:  794,
+                windowWidth: 794
+            },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        };
+
+        await html2pdf().set(opt).from(el).save();
+
+        const payload = {
+            invoice_date: formatDate(invDateRaw),
+            invoice_no:   inv,
+            name:         document.getElementById('guestName').value,
+            company:      document.getElementById('compName').value,
+            gstin:        document.getElementById('guestGSTIN').value,
+            description:  roomData.map(r=>r.name).join(', '),
+            checkin:      formatDate(cinRaw),
+            checkout:     formatDate(coutRaw),
+            total:        document.getElementById('dispGrand').innerText
+        };
+        fetch(GOOGLE_URL, { method:'POST', mode:'no-cors', body: JSON.stringify(payload) });
+
+        const nextSeq = parseInt(localStorage.getItem('bls_current_seq') || 1) + 1;
+        localStorage.setItem('bls_current_seq', nextSeq);
+        alert(`✅ Invoice ${inv} saved & downloaded!\n\nNext invoice: 2026/${nextSeq.toString().padStart(3,'0')}`);
+        location.reload();
+    }
+
+    function resetSequence() {
+        if (confirm("Reset invoice numbering to 001?")) {
+            localStorage.setItem('bls_current_seq', 1);
+            location.reload();
+        }
+    }
+
+    function numberToWords(num) {
+        const a = ['','One ','Two ','Three ','Four ','Five ','Six ','Seven ','Eight ','Nine ','Ten ',
+                   'Eleven ','Twelve ','Thirteen ','Fourteen ','Fifteen ','Sixteen ','Seventeen ','Eighteen ','Nineteen '];
+        const b = ['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+        const n = ('0000000' + Math.floor(num)).substr(-7);
+        let str = '';
+        str += (n[0]!=0) ? a[Number(n[0])]+'Lakh ' : '';
+        str += (n.substring(1,3)!=0) ? (a[Number(n.substring(1,3))] || b[n[1]]+' '+a[n[2]])+'Thousand ' : '';
+        str += (n[3]!=0) ? a[Number(n[3])]+'Hundred ' : '';
+        str += (n.substring(4,7)!=0) ? (a[Number(n.substring(4,7))] || b[n[4]]+' '+a[n[6]]) : '';
+        return str.trim();
+    }
+
+    setInitial();
+</script>
+</body>
+</html>
